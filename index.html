@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Clima NOA · El clima del Noroeste Argentino</title>
+  <meta name="description" content="App del clima con datos en tiempo real de Open-Meteo: clima actual, pronóstico de 7 días y gráfico por hora para Salta, Jujuy, Tucumán y cualquier ciudad.">
+  <meta name="theme-color" content="#0B1B3A">
+
+  <meta property="og:title" content="Clima NOA · El clima del Noroeste Argentino">
+  <meta property="og:description" content="App del clima hecha con JavaScript puro y la API de Open-Meteo. Proyecto de portfolio de Máximo.">
+  <meta property="og:image" content="https://leonardoquinterosguanca.github.io/clima-noa/screenshot.png">
+  <meta property="og:url" content="https://leonardoquinterosguanca.github.io/clima-noa/">
+  <meta property="og:type" content="website">
+
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'><defs><linearGradient id='g' x1='0' y1='0' x2='1' y2='1'><stop offset='0' stop-color='%23FFB547'/><stop offset='1' stop-color='%23FF6A3D'/></linearGradient></defs><circle cx='26' cy='26' r='14' fill='url(%23g)'/><path d='M20 50h26a10 10 0 0 0 0-20 13 13 0 0 0-25 4 8 8 0 0 0-1 16Z' fill='%23fff' opacity='.95'/></svg>">
+
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Sora:wght@300;400;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+  <!-- Avisamos al navegador que vamos a pedir datos a estas APIs (ahorra unos milisegundos) -->
+  <link rel="preconnect" href="https://api.open-meteo.com">
+  <link rel="preconnect" href="https://geocoding-api.open-meteo.com">
+
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body data-weather="despejado" data-time="dia">
+  <a class="skip-link" href="#main">Saltar al contenido</a>
+
+  <!-- ===== FONDO ANIMADO =====
+       Dos capas de cielo: cambiamos el degradado en la que está oculta y hacemos un fundido. -->
+  <div class="sky" aria-hidden="true">
+    <div class="sky__layer is-visible" id="sky-a" data-sky="despejado-noche"></div>
+    <div class="sky__layer" id="sky-b"></div>
+    <div class="sky__blob sky__blob--1"></div>
+    <div class="sky__blob sky__blob--2"></div>
+    <div class="sky__fx" id="sky-fx"></div> <!-- lluvia, estrellas o nieve -->
+  </div>
+
+  <!-- ===== ENCABEZADO + BUSCADOR ===== -->
+  <header class="topbar container">
+    <a class="brand" href="./" aria-label="Clima NOA, inicio">
+      <span class="brand__icon" aria-hidden="true">
+        <svg viewBox="0 0 32 32"><circle cx="13" cy="13" r="7" fill="#FFC24B"/><path d="M10 25h13a5 5 0 0 0 0-10 6.5 6.5 0 0 0-12.6 2A4 4 0 0 0 10 25Z" fill="#fff"/></svg>
+      </span>
+      Clima <strong>NOA</strong>
+    </a>
+
+    <div class="search" id="search">
+      <!-- Patrón "combobox" accesible: el input controla una lista de sugerencias -->
+      <label for="search-input" class="sr-only">Buscar una ciudad</label>
+      <svg class="search__icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="search-input" type="search" placeholder="Buscar ciudad…" autocomplete="off" spellcheck="false"
+             role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="suggestions">
+      <kbd class="search__kbd" aria-hidden="true">/</kbd>
+      <ul class="search__list glass" id="suggestions" role="listbox" aria-label="Sugerencias de ciudades" hidden></ul>
+    </div>
+
+    <button class="btn-geo magnetic" id="geo-btn" type="button" aria-label="Usar mi ubicación">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21Z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <span>Mi ubicación</span>
+    </button>
+  </header>
+
+  <!-- Accesos rápidos a ciudades del NOA -->
+  <nav class="container quick" aria-label="Ciudades del NOA">
+    <button type="button" class="chip" data-city="Salta" data-lat="-24.7859" data-lon="-65.4117" data-region="Salta, Argentina">Salta</button>
+    <button type="button" class="chip" data-city="San Salvador de Jujuy" data-lat="-24.1858" data-lon="-65.2995" data-region="Jujuy, Argentina">Jujuy</button>
+    <button type="button" class="chip" data-city="San Miguel de Tucumán" data-lat="-26.8083" data-lon="-65.2176" data-region="Tucumán, Argentina">Tucumán</button>
+    <button type="button" class="chip" data-city="Cafayate" data-lat="-26.0730" data-lon="-65.9761" data-region="Salta, Argentina">Cafayate</button>
+    <button type="button" class="chip" data-city="Cachi" data-lat="-25.1203" data-lon="-66.1631" data-region="Salta, Argentina">Cachi</button>
+  </nav>
+
+  <main id="main" class="container">
+    <!-- Estado de error (oculto por defecto) -->
+    <section class="error glass" id="error" role="alert" hidden>
+      <svg viewBox="0 0 120 90" aria-hidden="true" class="error__art">
+        <path d="M30 70h60a18 18 0 0 0 0-36 24 24 0 0 0-46 6 15 15 0 0 0-14 30Z" fill="currentColor" opacity=".9"/>
+        <path d="M52 50l16 0M50 42l3 3M70 42l-3 3" stroke="#0B1B3A" stroke-width="3" stroke-linecap="round" fill="none"/>
+        <path d="M45 80l-3 8M60 80l-3 8M75 80l-3 8" stroke="currentColor" stroke-width="3" stroke-linecap="round" class="error__drops"/>
+      </svg>
+      <h2 id="error-title">Algo se nubló</h2>
+      <p id="error-msg">No pudimos obtener el clima.</p>
+      <button class="btn-geo" type="button" id="retry">Reintentar</button>
+    </section>
+
+    <!-- aria-busy indica a los lectores de pantalla que el contenido está cargando -->
+    <section class="dashboard" id="dashboard" aria-live="polite" aria-busy="true">
+
+      <!-- Tarjeta principal: clima actual -->
+      <article class="card card--now glass" data-anim>
+        <header class="now__head">
+          <div>
+            <h1 class="now__city" id="city"><span class="skeleton skeleton--text" style="width: 10ch"></span></h1>
+            <p class="now__region" id="region"><span class="skeleton skeleton--text" style="width: 16ch"></span></p>
+          </div>
+          <p class="now__time" id="local-time"></p>
+        </header>
+        <div class="now__body">
+          <div class="now__icon" id="now-icon"><span class="skeleton skeleton--circle"></span></div>
+          <div>
+            <p class="now__temp"><span id="temp">--</span><span class="now__deg">°C</span></p>
+            <p class="now__desc" id="desc"><span class="skeleton skeleton--text" style="width: 12ch"></span></p>
+            <p class="now__range" id="range"></p>
+          </div>
+        </div>
+      </article>
+
+      <!-- Métricas -->
+      <article class="card card--stat glass tilt" data-anim>
+        <h2 class="stat__label">Sensación térmica</h2>
+        <p class="stat__value" id="feels"><span class="skeleton skeleton--text" style="width: 5ch"></span></p>
+        <p class="stat__hint" id="feels-hint"></p>
+      </article>
+
+      <article class="card card--stat glass tilt" data-anim>
+        <h2 class="stat__label">Humedad</h2>
+        <p class="stat__value" id="humidity"><span class="skeleton skeleton--text" style="width: 5ch"></span></p>
+        <div class="meter" aria-hidden="true"><span id="humidity-bar"></span></div>
+      </article>
+
+      <article class="card card--stat glass tilt" data-anim>
+        <h2 class="stat__label">Viento</h2>
+        <div class="wind">
+          <p class="stat__value" id="wind"><span class="skeleton skeleton--text" style="width: 7ch"></span></p>
+          <!-- Brújula: la flecha rota según la dirección del viento -->
+          <div class="compass" aria-hidden="true"><span class="compass__n">N</span><span class="compass__arrow" id="wind-arrow"></span></div>
+        </div>
+        <p class="stat__hint" id="wind-dir"></p>
+      </article>
+
+      <article class="card card--stat glass tilt" data-anim>
+        <h2 class="stat__label">Sol</h2>
+        <p class="stat__value stat__value--sm" id="sun"><span class="skeleton skeleton--text" style="width: 8ch"></span></p>
+        <p class="stat__hint" id="uv"></p>
+      </article>
+
+      <!-- Gráfico por hora -->
+      <article class="card card--chart glass" data-anim>
+        <header class="card__head">
+          <h2 class="card__title">Próximas 24 horas</h2>
+          <p class="card__sub">Temperatura (°C) · pasá el mouse o el dedo por el gráfico</p>
+        </header>
+        <div class="chart" id="chart">
+          <div class="skeleton skeleton--block"></div>
+        </div>
+      </article>
+
+      <!-- Pronóstico de 7 días -->
+      <article class="card card--week glass" data-anim>
+        <header class="card__head">
+          <h2 class="card__title">Pronóstico de 7 días</h2>
+        </header>
+        <ol class="week" id="week">
+          <!-- 7 skeletons mientras carga -->
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+          <li class="day"><span class="skeleton skeleton--day"></span></li>
+        </ol>
+      </article>
+    </section>
+
+  </main>
+
+  <footer class="footer container">
+    <p>Datos: <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a> · Hecho por <a href="https://github.com/LeonardoQuinterosGuanca" target="_blank" rel="noopener">Máximo</a> desde Salta</p>
+  </footer>
+
+  <!-- Scripts clásicos (sin módulos) para que funcione aunque abras el archivo con doble clic -->
+  <script src="js/iconos.js"></script>
+  <script src="js/api.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>
